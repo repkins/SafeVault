@@ -1,0 +1,19 @@
+@model SafeVault.Models.User
+
+@{
+    ViewData["Title"] = "User Details";
+}
+
+<div class="container mt-4">
+    <h1>@ViewData["Title"]</h1>
+
+    <dl>
+        <dt>@Html.DisplayNameFor(user => user.UserName)</dt>
+        <dd>@Html.DisplayFor(user => user.UserName)</dd>
+
+        <dt>@Html.DisplayNameFor(user => user.Email)</dt>
+        <dt>@Html.DisplayFor(user => user.Email)</dt>
+    </dl>
+
+    <a asp-action="Index">Back</a>
+</div>
