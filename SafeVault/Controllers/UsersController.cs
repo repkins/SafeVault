@@ -112,9 +112,14 @@ public class UsersController(IDbConnection dbConnection) : Controller
         {
             try
             {
-                user.UserName = user.UserName.Trim();
-                user.PasswordHash = string.IsNullOrEmpty(user.Password) ? user.PasswordHash : BCrypt.Net.BCrypt.HashPassword(user.Password);
-                await dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email, PasswordHash = @PasswordHash, Role = @Role WHERE UserID = @UserID", user);
+                var existingUser = await dbConnection.QuerySingleAsync<User>("SELECT * FROM Users WHERE UserID = @UserID", new { user.UserID });
+
+                existingUser.UserName = user.UserName.Trim();
+                existingUser.Email = user.Email;
+                existingUser.PasswordHash = string.IsNullOrEmpty(user.Password) ? existingUser.PasswordHash : BCrypt.Net.BCrypt.HashPassword(user.Password);
+                existingUser.Role = user.Role;
+
+                await dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email, PasswordHash = @PasswordHash, Role = @Role WHERE UserID = @UserID", existingUser);
                 return RedirectToAction(nameof(Index));
             }
             catch (Exception)
