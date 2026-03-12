@@ -46,6 +46,7 @@ namespace SafeVault.Controllers
 
         public IActionResult AccessDenied() => View();
 
+        [HttpGet]
         [Authorize]
         public IActionResult Profile()
         {
@@ -62,6 +63,35 @@ namespace SafeVault.Controllers
                 return RedirectToAction("Logout");
             }
 
+            return View(user);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize]
+        public async Task<IActionResult> Profile([Bind("UserID,UserName,Email,Password,Role")] User user)
+        {
+            var currentUserIdClaim = User.FindFirst("UserId");
+            var currentUserId = currentUserIdClaim is not null ? int.Parse(currentUserIdClaim.Value) : (int?)null;
+            if (user.UserID != currentUserId)
+            {
+                return Forbid();
+            }
+
+            if (ModelState.IsValid)
+            {
+                try
+                {
+                    user.UserName = user.UserName.Trim();
+                    user.PasswordHash = string.IsNullOrEmpty(user.Password) ? user.PasswordHash : BCrypt.Net.BCrypt.HashPassword(user.Password);
+                    await _dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email, PasswordHash = @PasswordHash WHERE UserID = @UserID", user);
+                    return RedirectToAction(nameof(Profile));
+                }
+                catch (Exception)
+                {
+                    return NotFound();
+                }
+            }
             return View(user);
         }
     }
