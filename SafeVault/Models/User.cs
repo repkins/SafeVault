@@ -16,4 +16,14 @@ public class User
     [EmailAddress]
     [StringLength(256)]
     public required string Email { get; set; }
+
+    [StringLength(256)]
+    [DataType(DataType.Password)]
+    public string? Password { get; set; }
+
+    public string? PasswordHash { get; set; }
+    
+    [Required(ErrorMessage = "Role is required")]
+    [AllowedValues("Admin", "User")]
+    public required string Role { get; set; } // e.g., "Admin" or "User"
 }

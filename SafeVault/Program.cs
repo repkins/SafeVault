@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Data.Sqlite;
 using SafeVault.Database;
 
@@ -14,6 +15,13 @@ builder.Services.AddScoped<IDbConnection>(p =>
 
     return new SqliteConnection(connectionString);
 });
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Account/Login";
+        options.AccessDeniedPath = "/Account/AccessDenied";
+    });
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
@@ -32,12 +40,14 @@ if (app.Environment.IsDevelopment())
         var services = scope.ServiceProvider;
         var dbConnection = services.GetRequiredService<IDbConnection>();
         Migration.EnsureMigrated(dbConnection);
+        Seeder.Seed(dbConnection);
     }
 }
 
 app.UseHttpsRedirection();
 app.UseRouting();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();

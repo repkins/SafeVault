@@ -2,12 +2,14 @@ using Microsoft.AspNetCore.Mvc;
 using SafeVault.Models;
 using Dapper;
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 
 namespace SafeVault.Controllers;
 
 public class UsersController(IDbConnection dbConnection) : Controller
 {
     // GET: Users
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Index()
     {
         var users = await dbConnection.QueryAsync<User>("SELECT * FROM Users");
@@ -15,11 +17,19 @@ public class UsersController(IDbConnection dbConnection) : Controller
     }
 
     // GET: Users/Details/5
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Details(int? id)
     {
         if (id == null)
         {
             return NotFound();
+        }
+
+        var currentUserIdClaim = User.FindFirst("UserId");
+        var currentUserId = currentUserIdClaim is not null ? int.Parse(currentUserIdClaim.Value) : (int?)null;
+        if (id != currentUserId && !User.IsInRole("Admin"))
+        {
+            return Forbid();
         }
 
         var user = await dbConnection.QuerySingleAsync<User>("SELECT * FROM Users WHERE UserID = @Id", new { Id = id });
@@ -32,6 +42,7 @@ public class UsersController(IDbConnection dbConnection) : Controller
     }
 
     // GET: Users/Create
+    [Authorize(Roles = "Admin")]
     public IActionResult Create()
     {
         return View();
@@ -40,12 +51,14 @@ public class UsersController(IDbConnection dbConnection) : Controller
     // POST: Users/Create
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create([Bind("UserName,Email")] User user)
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Create([Bind("UserName,Email,Password,Role")] User user)
     {
         if (ModelState.IsValid)
         {
             user.UserName = user.UserName.Trim();
-            await dbConnection.ExecuteAsync("INSERT INTO Users (UserName, Email) VALUES (@UserName, @Email)", user);
+            user.PasswordHash = string.IsNullOrEmpty(user.Password) ? BCrypt.Net.BCrypt.GenerateSalt() : BCrypt.Net.BCrypt.HashPassword(user.Password);
+            await dbConnection.ExecuteAsync("INSERT INTO Users (UserName, Email, PasswordHash, Role) VALUES (@UserName, @Email, @PasswordHash, @Role)", user);
             
             return RedirectToAction(nameof(Index));
         }
@@ -53,6 +66,7 @@ public class UsersController(IDbConnection dbConnection) : Controller
     }
 
     // GET: Users/Edit/5
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Edit(int? id)
     {
         if (id == null)
@@ -60,22 +74,38 @@ public class UsersController(IDbConnection dbConnection) : Controller
             return NotFound();
         }
 
+        var currentUserIdClaim = User.FindFirst("UserId");
+        var currentUserId = currentUserIdClaim is not null ? int.Parse(currentUserIdClaim.Value) : (int?)null;
+        if (id != currentUserId && !User.IsInRole("Admin"))
+        {
+            return Forbid();
+        }
+
         var user = await dbConnection.QuerySingleAsync<User>("SELECT * FROM Users WHERE UserID = @Id", new { Id = id });
         if (user == null)
         {
             return NotFound();
         }
+        
         return View(user);
     }
 
     // POST: Users/Edit/5
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, [Bind("UserID,UserName,Email")] User user)
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Edit(int id, [Bind("UserID,UserName,Email,Password,Role")] User user)
     {
         if (id != user.UserID)
         {
             return NotFound();
+        }
+
+        var currentUserIdClaim = User.FindFirst("UserId");
+        var currentUserId = currentUserIdClaim is not null ? int.Parse(currentUserIdClaim.Value) : (int?)null;
+        if (id != currentUserId && !User.IsInRole("Admin"))
+        {
+            return Forbid();
         }
 
         if (ModelState.IsValid)
@@ -83,7 +113,8 @@ public class UsersController(IDbConnection dbConnection) : Controller
             try
             {
                 user.UserName = user.UserName.Trim();
-                await dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email WHERE UserID = @UserID", user);
+                user.PasswordHash = string.IsNullOrEmpty(user.Password) ? user.PasswordHash : BCrypt.Net.BCrypt.HashPassword(user.Password);
+                await dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email, PasswordHash = @PasswordHash, Role = @Role WHERE UserID = @UserID", user);
                 return RedirectToAction(nameof(Index));
             }
             catch (Exception)
@@ -95,6 +126,7 @@ public class UsersController(IDbConnection dbConnection) : Controller
     }
 
     // GET: Users/Delete/5
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int? id)
     {
         if (id == null)
