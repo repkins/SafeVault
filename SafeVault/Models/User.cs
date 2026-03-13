@@ -13,7 +13,7 @@ public class User
     public required string UserName { get; set; }
 
     [Required(ErrorMessage = "Email is required")]
-    [EmailAddress]
+    [EmailAddress(ErrorMessage = "Email is not valid")]
     [StringLength(256)]
     public required string Email { get; set; }
 
@@ -24,6 +24,6 @@ public class User
     public string? PasswordHash { get; set; }
     
     [Required(ErrorMessage = "Role is required")]
-    [AllowedValues("Admin", "User")]
+    [AllowedValues("Admin", "User", ErrorMessage = "Role must be either 'Admin' or 'User'")]
     public required string Role { get; set; } // e.g., "Admin" or "User"
 }

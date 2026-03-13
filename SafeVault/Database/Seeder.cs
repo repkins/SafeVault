@@ -11,7 +11,7 @@ public static class Seeder
         if (userCount == 0)
         {
             var passwordHash = BCrypt.Net.BCrypt.HashPassword("change_me");
-            dbConnection.Execute("INSERT INTO Users (UserName, Email, PasswordHash, Role) VALUES (@UserName, @Email, @PasswordHash, @Role)",
+            dbConnection.Execute("INSERT INTO Users (UserID, UserName, Email, PasswordHash, Role) VALUES (1, @UserName, @Email, @PasswordHash, @Role)",
                 new { UserName = "admin", Email = "admin@example.com", PasswordHash = passwordHash, Role = "Admin" });
         }
     }
