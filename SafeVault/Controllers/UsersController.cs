@@ -57,7 +57,7 @@ public class UsersController(IDbConnection dbConnection) : Controller
         if (ModelState.IsValid)
         {
             user.UserName = user.UserName.Trim();
-            user.PasswordHash = string.IsNullOrEmpty(user.Password) ? BCrypt.Net.BCrypt.GenerateSalt() : BCrypt.Net.BCrypt.HashPassword(user.Password);
+            user.PasswordHash = string.IsNullOrEmpty(user.Password) ? BCrypt.Net.BCrypt.GenerateSalt() : BCrypt.Net.BCrypt.EnhancedHashPassword(user.Password);
             await dbConnection.ExecuteAsync("INSERT INTO Users (UserName, Email, PasswordHash, Role) VALUES (@UserName, @Email, @PasswordHash, @Role)", user);
             
             return RedirectToAction(nameof(Index));
@@ -116,7 +116,7 @@ public class UsersController(IDbConnection dbConnection) : Controller
 
                 existingUser.UserName = user.UserName.Trim();
                 existingUser.Email = user.Email;
-                existingUser.PasswordHash = string.IsNullOrEmpty(user.Password) ? existingUser.PasswordHash : BCrypt.Net.BCrypt.HashPassword(user.Password);
+                existingUser.PasswordHash = string.IsNullOrEmpty(user.Password) ? existingUser.PasswordHash : BCrypt.Net.BCrypt.EnhancedHashPassword(user.Password);
                 existingUser.Role = user.Role;
 
                 await dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email, PasswordHash = @PasswordHash, Role = @Role WHERE UserID = @UserID", existingUser);

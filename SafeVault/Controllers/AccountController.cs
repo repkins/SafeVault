@@ -7,97 +7,96 @@ using SafeVault.Models;
 using System.Data;
 using System.Security.Claims;
 
-namespace SafeVault.Controllers
+namespace SafeVault.Controllers;
+
+public class AccountController(IDbConnection dbConnection) : Controller
 {
-    public class AccountController(IDbConnection dbConnection) : Controller
+    private readonly IDbConnection _dbConnection = dbConnection;
+
+    [HttpGet]
+    public IActionResult Login() => View();
+
+    [HttpPost]
+    public async Task<IActionResult> Login(string username, string password)
     {
-        private readonly IDbConnection _dbConnection = dbConnection;
-
-        [HttpGet]
-        public IActionResult Login() => View();
-
-        [HttpPost]
-        public async Task<IActionResult> Login(string username, string password)
+        var user = await _dbConnection.QuerySingleOrDefaultAsync<User>("SELECT * FROM Users WHERE UserName LIKE @UserName", new { UserName = username });
+        if (user != null && !string.IsNullOrEmpty(password) && BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
         {
-            var user = await _dbConnection.QuerySingleOrDefaultAsync<User>("SELECT * FROM Users WHERE UserName LIKE @UserName", new { UserName = username });
-            if (user != null && BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+            var claims = new[]
             {
-                var claims = new[]
-                {
-                    new Claim(ClaimTypes.Name, user.UserName),
-                    new Claim(ClaimTypes.Role, user.Role),
-                    new Claim("UserId", user.UserID.ToString())
-                };
-                var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-                await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-                return RedirectToAction("Index", "Home");
-            }
-            ModelState.AddModelError("", "Invalid credentials");
-            return View();
+                new Claim(ClaimTypes.Name, user.UserName),
+                new Claim(ClaimTypes.Role, user.Role),
+                new Claim("UserId", user.UserID.ToString())
+            };
+            var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+            await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+            return RedirectToAction("Index", "Home");
+        }
+        ModelState.AddModelError("", "Invalid credentials");
+        return View();
+    }
+
+    [Authorize]
+    [HttpPost]
+    public async Task<IActionResult> Logout()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction("Login");
+    }
+
+    public IActionResult AccessDenied() => View();
+
+    [HttpGet]
+    [Authorize]
+    public IActionResult Profile()
+    {
+        var userIdClaim = User.Claims.FirstOrDefault(c => c.Type == "UserId");
+        if (userIdClaim == null)
+        {
+            return RedirectToAction("Logout");
         }
 
-        [Authorize]
-        [HttpPost]
-        public async Task<IActionResult> Logout()
+        var userId = int.Parse(userIdClaim.Value);
+        var user = _dbConnection.QuerySingleOrDefault<User>("SELECT * FROM Users WHERE UserID = @UserID", new { UserID = userId });
+        if (user == null)
         {
-            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return RedirectToAction("Login");
+            return RedirectToAction("Logout");
         }
 
-        public IActionResult AccessDenied() => View();
+        return View(user);
+    }
 
-        [HttpGet]
-        [Authorize]
-        public IActionResult Profile()
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize]
+    public async Task<IActionResult> Profile([Bind("UserID,UserName,Email,Password,Role")] User user)
+    {
+        var currentUserIdClaim = User.FindFirst("UserId");
+        var currentUserId = currentUserIdClaim is not null ? int.Parse(currentUserIdClaim.Value) : (int?)null;
+        if (user.UserID != currentUserId)
         {
-            var userIdClaim = User.Claims.FirstOrDefault(c => c.Type == "UserId");
-            if (userIdClaim == null)
-            {
-                return RedirectToAction("Logout");
-            }
-
-            var userId = int.Parse(userIdClaim.Value);
-            var user = _dbConnection.QuerySingleOrDefault<User>("SELECT * FROM Users WHERE UserID = @UserID", new { UserID = userId });
-            if (user == null)
-            {
-                return RedirectToAction("Logout");
-            }
-
-            return View(user);
+            return Forbid();
         }
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        [Authorize]
-        public async Task<IActionResult> Profile([Bind("UserID,UserName,Email,Password,Role")] User user)
+        if (ModelState.IsValid)
         {
-            var currentUserIdClaim = User.FindFirst("UserId");
-            var currentUserId = currentUserIdClaim is not null ? int.Parse(currentUserIdClaim.Value) : (int?)null;
-            if (user.UserID != currentUserId)
+            try
             {
-                return Forbid();
-            }
+                var existingUser = await _dbConnection.QuerySingleAsync<User>("SELECT * FROM Users WHERE UserID = @UserID", new { UserID = user.UserID });
 
-            if (ModelState.IsValid)
+                existingUser.UserName = user.UserName.Trim();
+                existingUser.Email = user.Email;
+                existingUser.PasswordHash = string.IsNullOrEmpty(user.Password) ? existingUser.PasswordHash : BCrypt.Net.BCrypt.EnhancedHashPassword(user.Password);
+                existingUser.Role = user.Role;
+                
+                await _dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email, PasswordHash = @PasswordHash WHERE UserID = @UserID", existingUser);
+                return RedirectToAction(nameof(Profile));
+            }
+            catch (Exception)
             {
-                try
-                {
-                    var existingUser = await _dbConnection.QuerySingleAsync<User>("SELECT * FROM Users WHERE UserID = @UserID", new { UserID = user.UserID });
-
-                    existingUser.UserName = user.UserName.Trim();
-                    existingUser.Email = user.Email;
-                    existingUser.PasswordHash = string.IsNullOrEmpty(user.Password) ? existingUser.PasswordHash : BCrypt.Net.BCrypt.HashPassword(user.Password);
-                    existingUser.Role = user.Role;
-                    
-                    await _dbConnection.ExecuteAsync("UPDATE Users SET UserName = @UserName, Email = @Email, PasswordHash = @PasswordHash WHERE UserID = @UserID", existingUser);
-                    return RedirectToAction(nameof(Profile));
-                }
-                catch (Exception)
-                {
-                    return NotFound();
-                }
+                return NotFound();
             }
-            return View(user);
         }
+        return View(user);
     }
 }
